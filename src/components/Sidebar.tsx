@@ -19,6 +19,7 @@ import type { ID } from '../types';
 import { type View, isMobileNow, showDetails, useToday, useUI } from '../ui';
 import { SyncStatus } from './SyncUI';
 import { ProjectTypeIcon } from './Views';
+import { useDrag } from '../gestures';
 
 function sameView(a: View, b: View) {
   return a.kind === b.kind && ('id' in a ? a.id : null) === ('id' in b ? b.id : null);
@@ -32,6 +33,7 @@ export function Sidebar() {
   const collapsed = useUI((s) => s.collapsed);
   const filter = useUI((s) => s.filter);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dropProject = useDrag((s) => s.overProject);
   const ui = useUI.getState();
 
   const allTasks = Object.values(data.tasks);
@@ -81,7 +83,8 @@ export function Sidebar() {
       out.push(
         <div
           key={p.id}
-          className={`nav-item project status-${p.status} ${active ? 'active' : ''}`}
+          className={`nav-item project status-${p.status} ${active ? 'active' : ''} ${dropProject === p.id ? 'drop-target' : ''}`}
+          data-drop-project={p.id}
           style={{ paddingLeft: 8 + depth * 14 + 16 }}
           onClick={() => go({ kind: 'project', id: p.id }, { type: 'project', id: p.id })}
           title={p.status === 'onHold' ? 'On hold' : undefined}
@@ -165,7 +168,12 @@ export function Sidebar() {
           const v = viewFor(kind)!;
           const b = badges[kind];
           return (
-            <div key={kind} className={`nav-item perspective ${sameView(view, v) ? 'active' : ''}`} onClick={() => go(v)}>
+            <div
+              key={kind}
+              className={`nav-item perspective ${sameView(view, v) ? 'active' : ''} ${kind === 'inbox' && dropProject === 'inbox' ? 'drop-target' : ''}`}
+              data-drop-project={kind === 'inbox' ? 'inbox' : undefined}
+              onClick={() => go(v)}
+            >
               <Icon size={16} />
               <span className="nav-label">{label}</span>
               {b && b.n > 0 && <span className={`badge ${b.tone ? `badge-${b.tone}` : ''}`}>{b.n}</span>}

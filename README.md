@@ -39,7 +39,7 @@ The database has a `users` table, and every record belongs to a user. For now th
 
 ## On iPhone
 
-The phone layout has a tab bar (Inbox, Forecast, Flagged, Projects, Menu), a **+** button for new actions, and an ⓘ button on each row that opens its details as a sheet. To install it like an app, open the site in Safari, tap **Share → Add to Home Screen**. It then opens full screen, and works offline once you've opened it with a connection.
+The phone layout has a tab bar (Inbox, Forecast, Flagged, Projects, Menu), a **+** button for new actions, and an ⓘ button on each row that opens its details as a sheet. Swipe a row right to complete it or left to flag it. Press and hold a row, then drag, to move it. To install it like an app, open the site in Safari, tap **Share → Add to Home Screen**. It then opens full screen, and works offline once you've opened it with a connection.
 
 ## Concepts
 
@@ -83,6 +83,8 @@ Press **?** in the app for the full list. The essentials:
 | Ctrl/⌘-Shift-↑/↓ | Move up / down |
 | Space / F (row selected) | Complete / flag |
 
+**Moving things:** drag a row by the ⋮⋮ handle that appears on hover (or press and hold on a touchscreen). Drop on the top or bottom edge of a row to put it above or below, on the middle to make it a subtask, or on a project in the sidebar or a project heading to move it there. Esc cancels.
+
 ## Code layout
 
 - `src/types.ts`: the data model
@@ -100,5 +102,4 @@ Press **?** in the app for the full list. The essentials:
 - [ ] Separate accounts for family members (and maybe shared projects)
 - [ ] Import from OmniFocus
 - [ ] Custom perspectives (saved filters)
-- [ ] Drag and drop to reorder and move actions
 - [ ] Planned dates and times of day

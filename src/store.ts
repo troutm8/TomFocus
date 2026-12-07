@@ -15,6 +15,7 @@ export interface DataStore extends Data {
   outdentTask(id: ID): void;
   moveTask(id: ID, dir: -1 | 1): void;
   moveTaskToProject(id: ID, projectId: ID | null): void;
+  moveTaskNear(id: ID, targetId: ID, where: ops.DropZone): void;
 
   addProject(init?: Partial<Project>): ID;
   updateProject(id: ID, patch: Partial<Project>): void;
@@ -63,6 +64,7 @@ export const useData = create<DataStore>()(
         outdentTask: (id) => apply((d) => ops.outdentTask(d, id)),
         moveTask: (id, dir) => apply((d) => ops.moveTask(d, id, dir)),
         moveTaskToProject: (id, projectId) => apply((d) => ops.moveTaskToProject(d, id, projectId)),
+        moveTaskNear: (id, targetId, where) => apply((d) => ops.moveTaskNear(d, id, targetId, where)),
 
         addProject: (init) => applyId((d) => ops.addProject(d, init)),
         updateProject: (id, patch) => apply((d) => ops.updateProject(d, id, patch)),

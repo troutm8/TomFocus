@@ -652,6 +652,155 @@ code {
   background: var(--hover);
 }
 
+/* ---------- Swipe & drag ---------- */
+
+.row-wrap {
+  position: relative;
+  border-radius: 6px;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+
+.row {
+  position: relative;
+}
+
+.row.swiping {
+  background: var(--bg) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.row:not(.swiping) {
+  transition: transform 0.18s ease;
+}
+
+.swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-radius: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  color: #fff;
+  background: var(--faint);
+  transition: background 0.12s;
+}
+
+.swipe-complete {
+  justify-content: flex-start;
+}
+
+.swipe-flag {
+  justify-content: flex-end;
+  flex-direction: row-reverse;
+}
+
+.swipe-complete.armed {
+  background: var(--accent);
+}
+
+.swipe-flag.armed {
+  background: var(--flag);
+}
+
+.drag-handle {
+  position: absolute;
+  left: calc(var(--indent) - 38px);
+  top: 9px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 18px;
+  color: var(--faint);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+}
+
+.row:hover .drag-handle {
+  opacity: 1;
+}
+
+.drag-handle:hover {
+  color: var(--text);
+}
+
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.being-dragged {
+  opacity: 0.35;
+}
+
+.drop-before::before,
+.drop-after::after {
+  content: '';
+  position: absolute;
+  left: var(--indent);
+  right: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.drop-before::before {
+  top: -2px;
+}
+
+.drop-after::after {
+  bottom: -2px;
+}
+
+.drop-inside > .row {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.nav-item.drop-target,
+.project-header.drop-target {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+
+.drag-ghost-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drag-ghost-dest {
+  font-size: 12px;
+  color: var(--accent);
+}
+
 /* ---------- Groups & headers ---------- */
 
 .group {
@@ -1381,6 +1530,17 @@ textarea.note {
   }
   .row:hover {
     background: none;
+  }
+  .drag-handle {
+    display: none;
+  }
+  .row-wrap {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .row-wrap input {
+    -webkit-user-select: text;
+    user-select: text;
   }
   .row.selected {
     background: var(--selected);

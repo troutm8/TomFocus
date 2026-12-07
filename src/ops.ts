@@ -198,6 +198,34 @@ export function moveTask(data: Data, id: ID, dir: -1 | 1): Data {
   return put(data, 'tasks', reorder(sibs, t, dir < 0 ? { before: sibs[j].id } : { after: sibs[j].id }));
 }
 
+export type DropZone = 'before' | 'after' | 'inside';
+
+/**
+ * Drag and drop: put a task just before or after another task (becoming its sibling),
+ * or inside it (as its last subtask). Subtasks travel with it.
+ */
+export function moveTaskNear(data: Data, id: ID, targetId: ID, where: DropZone): Data {
+  const t = data.tasks[id];
+  const target = data.tasks[targetId];
+  if (!t || !target || id === targetId) return data;
+  if (descendantIds(data, id).includes(targetId)) return data; // can't drop a task into itself
+  const moved: Task =
+    where === 'inside'
+      ? { ...t, parentId: target.id, projectId: target.projectId }
+      : { ...t, parentId: target.parentId, projectId: target.projectId };
+  const sibs = where === 'inside' ? childrenOf(data, target.id) : siblingsFor(data, target.projectId, target.parentId);
+  const pos: Position = where === 'inside' ? 'end' : where === 'before' ? { before: targetId } : { after: targetId };
+  let d = put(data, 'tasks', reorder(sibs, moved, pos));
+  if (moved.projectId !== t.projectId) {
+    d = put(
+      d,
+      'tasks',
+      descendantIds(d, id).map((x) => ({ ...d.tasks[x], projectId: moved.projectId })),
+    );
+  }
+  return d;
+}
+
 /** Move a task (and its subtasks) to the end of a project, or to the Inbox when projectId is null. */
 export function moveTaskToProject(data: Data, id: ID, projectId: ID | null): Data {
   const t = data.tasks[id];

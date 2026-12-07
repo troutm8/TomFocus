@@ -17,6 +17,7 @@ import {
 import { useData } from '../store';
 import type { ID, Project, ProjectType, Task } from '../types';
 import { useToday, useUI } from '../ui';
+import { useDrag } from '../gestures';
 import { EmptyState, GroupedByProject, Outline, flatVisible, useFilterCtx } from './TaskList';
 import { TaskRow } from './TaskRow';
 
@@ -54,6 +55,7 @@ export function ProjectHeader({ project, compact = false }: { project: Project; 
   const focusId = useUI((s) => s.focusId);
   const selected = useUI((s) => s.selection?.type === 'project' && s.selection.id === project.id);
   const ref = useRef<HTMLInputElement>(null);
+  const isDropTarget = useDrag((s) => s.overProject === project.id);
 
   useLayoutEffect(() => {
     if (focusId === `project:${project.id}` && ref.current) {
@@ -66,7 +68,8 @@ export function ProjectHeader({ project, compact = false }: { project: Project; 
   const path = folderPath(data, project.folderId);
   return (
     <div
-      className={`project-header ${compact ? 'compact' : ''} ${selected ? 'selected' : ''} status-${project.status}`}
+      className={`project-header ${compact ? 'compact' : ''} ${selected ? 'selected' : ''} ${isDropTarget ? 'drop-target' : ''} status-${project.status}`}
+      data-drop-project={project.id}
       onMouseDown={() => useUI.getState().select({ type: 'project', id: project.id })}
     >
       <div className="project-title-row">

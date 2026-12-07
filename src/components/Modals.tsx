@@ -119,6 +119,9 @@ const EDITING: [string, string][] = [
   ['Ctrl/⌘-Shift-↑ / ↓', 'Move up / down'],
   ['Backspace on an empty row', 'Delete it'],
   ['Alt/Option-click the circle', 'Drop the action'],
+  ['Drag the ⋮⋮ handle', 'Move: top/bottom edge of a row = above/below, middle = inside, or onto a project in the sidebar'],
+  ['Touch: swipe right / left', 'Complete / flag'],
+  ['Touch: press and hold, then drag', 'Move'],
 ];
 
 export function Help() {

@@ -107,6 +107,28 @@ describe('editing operations', () => {
     expect(roots(b.data, null).map((t) => t.title)).toEqual(['b', 'a', 'c']);
   });
 
+  it('drag and drop: before, after, inside, across projects, never into itself', () => {
+    const b = build();
+    const a = b.task('a');
+    const c = b.task('c');
+    const d = b.task('d');
+    b.data = ops.moveTaskNear(b.data, d, a, 'before');
+    expect(roots(b.data, null).map((t) => t.title)).toEqual(['d', 'a', 'c']);
+    b.data = ops.moveTaskNear(b.data, d, c, 'after');
+    expect(roots(b.data, null).map((t) => t.title)).toEqual(['a', 'c', 'd']);
+    b.data = ops.moveTaskNear(b.data, d, a, 'inside');
+    expect(childrenOf(b.data, a).map((t) => t.title)).toEqual(['d']);
+    const before = b.data;
+    b.data = ops.moveTaskNear(b.data, a, d, 'inside'); // a parent into its own subtask
+    expect(b.data).toBe(before);
+    const p = b.take(ops.addProject(b.data, {}));
+    const x = b.task('x', { projectId: p });
+    b.data = ops.moveTaskNear(b.data, a, x, 'after');
+    expect(b.data.tasks[a].projectId).toBe(p);
+    expect(b.data.tasks[d].projectId).toBe(p);
+    expect(roots(b.data, p).map((t) => t.title)).toEqual(['x', 'a']);
+  });
+
   it('moving a group to a project moves its subtasks too', () => {
     const b = build();
     const g = b.task('g');

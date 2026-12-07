@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { deleteTaskWithConfirm, focusAdjacentRow, newActionInContext, toggleComplete } from './actions';
+import { DragLayer } from './components/DragLayer';
 import { Inspector } from './components/Inspector';
 import { Fab, TabBar } from './components/MobileNav';
 import { Help, QuickEntry } from './components/Modals';
@@ -176,6 +177,7 @@ function Workspace() {
       {isMobile && <TabBar />}
       {quickEntryOpen && <QuickEntry />}
       {helpOpen && <Help />}
+      <DragLayer />
     </div>
   );
 }
