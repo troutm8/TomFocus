@@ -1,0 +1,167 @@
+import { ChevronRight, Flag, ListOrdered, Repeat, StickyNote } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import {
+  deleteTaskWithConfirm,
+  focusAdjacentRow,
+  newActionAfter,
+  toggleComplete,
+  toggleDropped,
+} from '../actions';
+import { formatDate, formatEstimate } from '../dates';
+import { childrenOf, dueState, effectiveFlagged, taskAvailability } from '../logic';
+import { useData } from '../store';
+import type { Task } from '../types';
+import { useToday, useUI } from '../ui';
+
+interface Props {
+  task: Task;
+  depth?: number;
+  /** Outline rows support Tab / Shift-Tab to indent and outdent. */
+  outline?: boolean;
+  showProject?: boolean;
+}
+
+export function TaskRow({ task, depth = 0, outline = false, showProject = false }: Props) {
+  const data = useData();
+  const today = useToday();
+  const selected = useUI((s) => s.selection?.type === 'task' && s.selection.id === task.id);
+  const focusId = useUI((s) => s.focusId);
+  const collapsed = useUI((s) => !!s.collapsed[task.id]);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    if (focusId === task.id && inputRef.current) {
+      inputRef.current.focus();
+      useUI.getState().requestFocus(null);
+    }
+  }, [focusId, task.id]);
+
+  const avail = taskAvailability(data, task, today);
+  const kids = childrenOf(data, task.id);
+  const isGroup = kids.length > 0;
+  const flagged = effectiveFlagged(data, task);
+  const ds = avail === 'completed' || avail === 'dropped' ? null : dueState(task.dueDate, today);
+  const project = task.projectId ? data.projects[task.projectId] : undefined;
+  const parent = task.parentId ? data.tasks[task.parentId] : undefined;
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const store = useData.getState();
+    const ui = useUI.getState();
+    if (e.key === 'Enter' && mod) {
+      e.preventDefault();
+      toggleComplete(task.id);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      newActionAfter(task);
+    } else if (e.key === 'Tab' && outline) {
+      e.preventDefault();
+      if (e.shiftKey) store.outdentTask(task.id);
+      else store.indentTask(task.id);
+      ui.requestFocus(task.id);
+    } else if (e.key === 'Backspace' && task.title === '' && !isGroup) {
+      e.preventDefault();
+      focusAdjacentRow(task.id, -1);
+      deleteTaskWithConfirm(task.id);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && mod && e.shiftKey) {
+      e.preventDefault();
+      store.moveTask(task.id, e.key === 'ArrowUp' ? -1 : 1);
+      ui.requestFocus(task.id);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !mod) {
+      e.preventDefault();
+      focusAdjacentRow(task.id, e.key === 'ArrowUp' ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  };
+
+  const meta: React.ReactNode[] = [];
+  if (showProject) {
+    meta.push(
+      <span key="proj" className="meta-project">
+        {project ? project.name : 'Inbox'}
+        {parent ? ` › ${parent.title || 'Untitled'}` : ''}
+      </span>,
+    );
+  }
+  for (const id of task.tagIds) {
+    const tag = data.tags[id];
+    if (tag)
+      meta.push(
+        <span key={id} className={`chip ${tag.onHold ? 'chip-hold' : ''}`}>
+          {tag.name}
+        </span>,
+      );
+  }
+  if (task.deferDate && task.deferDate > today)
+    meta.push(
+      <span key="defer" className="meta-defer">
+        Defer · {formatDate(task.deferDate, today)}
+      </span>,
+    );
+  if (task.dueDate)
+    meta.push(
+      <span key="due" className={`due ${ds ? `due-${ds}` : ''}`}>
+        Due · {formatDate(task.dueDate, today)}
+      </span>,
+    );
+  if (task.estimateMinutes) meta.push(<span key="est">{formatEstimate(task.estimateMinutes)}</span>);
+  if (task.repeat) meta.push(<Repeat key="rep" size={12} aria-label="Repeats" />);
+  if (task.note.trim()) meta.push(<StickyNote key="note" size={12} aria-label="Has note" />);
+  if (isGroup && task.groupType === 'sequential')
+    meta.push(<ListOrdered key="seq" size={12} aria-label="Sequential subtasks" />);
+
+  return (
+    <div
+      className={`row avail-${avail} ${selected ? 'selected' : ''} ${ds ? `row-${ds}` : ''}`}
+      style={{ paddingLeft: 8 + depth * 22 }}
+      onMouseDown={() => useUI.getState().select({ type: 'task', id: task.id })}
+    >
+      {isGroup ? (
+        <button
+          className={`disclosure ${collapsed ? '' : 'open'}`}
+          onClick={() => useUI.getState().toggleCollapsed(task.id)}
+          aria-label={collapsed ? 'Expand' : 'Collapse'}
+          tabIndex={-1}
+        >
+          <ChevronRight size={14} />
+        </button>
+      ) : (
+        <span className="disclosure" />
+      )}
+      <button
+        className={`check ${flagged ? 'check-flagged' : ''} ${ds === 'overdue' ? 'check-overdue' : ''}`}
+        onClick={(e) => (e.altKey ? toggleDropped(task.id) : toggleComplete(task.id))}
+        title="Complete (Option/Alt-click to drop)"
+        aria-label={avail === 'completed' ? 'Mark incomplete' : 'Complete'}
+        tabIndex={-1}
+      >
+        {avail === 'completed' && <span>✓</span>}
+        {avail === 'dropped' && <span>✕</span>}
+      </button>
+      <div className="row-body">
+        <input
+          ref={inputRef}
+          data-task-input={task.id}
+          className="row-title"
+          value={task.title}
+          placeholder={isGroup ? 'Untitled group' : 'New action'}
+          onChange={(e) => useData.getState().updateTask(task.id, { title: e.target.value })}
+          onKeyDown={onKeyDown}
+          onFocus={() => useUI.getState().select({ type: 'task', id: task.id })}
+        />
+        {meta.length > 0 && <div className="row-meta">{meta}</div>}
+      </div>
+      <button
+        className={`row-flag ${task.flagged ? 'on' : ''}`}
+        onClick={() => useData.getState().updateTask(task.id, { flagged: !task.flagged })}
+        aria-label={task.flagged ? 'Unflag' : 'Flag'}
+        tabIndex={-1}
+      >
+        <Flag size={14} />
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,37 @@
+{
+  "name": "tomfocus",
+  "version": "0.1.0",
+  "description": "A personal task manager inspired by GTD-style tools.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/troutm8/tomfocus.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/troutm8/tomfocus/issues"
+  },
+  "homepage": "https://github.com/troutm8/tomfocus#readme",
+  "dependencies": {
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
