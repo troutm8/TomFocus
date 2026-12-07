@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { deleteTaskWithConfirm, focusAdjacentRow, newActionInContext, toggleComplete } from './actions';
 import { DragLayer } from './components/DragLayer';
+import { ImportDialog } from './components/ImportDialog';
 import { Inspector } from './components/Inspector';
 import { Fab, TabBar } from './components/MobileNav';
 import { Help, QuickEntry } from './components/Modals';
@@ -63,7 +64,8 @@ function useGlobalShortcuts() {
       const active = document.activeElement;
 
       if (e.key === 'Escape') {
-        if (ui.quickEntryOpen) ui.setQuickEntry(false);
+        if (ui.importOpen) ui.setImport(false);
+        else if (ui.quickEntryOpen) ui.setQuickEntry(false);
         else if (ui.helpOpen) ui.setHelp(false);
         else if (ui.sheetOpen) ui.closeSheet();
         else if (isTyping(active)) (active as HTMLElement).blur();
@@ -72,7 +74,7 @@ function useGlobalShortcuts() {
         return;
       }
       if (isTyping(active) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (ui.quickEntryOpen || ui.helpOpen) return;
+      if (ui.quickEntryOpen || ui.helpOpen || ui.importOpen) return;
 
       const sel = ui.selection;
       const selTask = sel?.type === 'task' ? data.tasks[sel.id] : undefined;
@@ -155,6 +157,7 @@ function Workspace() {
   const sidebarOpen = useUI((s) => s.sidebarOpen);
   const quickEntryOpen = useUI((s) => s.quickEntryOpen);
   const helpOpen = useUI((s) => s.helpOpen);
+  const importOpen = useUI((s) => s.importOpen);
   const view = useUI((s) => s.view);
   const showInspector = isMobile ? sheetOpen : inspectorOpen;
   const ui = useUI.getState();
@@ -177,6 +180,7 @@ function Workspace() {
       {isMobile && <TabBar />}
       {quickEntryOpen && <QuickEntry />}
       {helpOpen && <Help />}
+      {importOpen && <ImportDialog />}
       <DragLayer />
     </div>
   );

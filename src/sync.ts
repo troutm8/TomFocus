@@ -16,6 +16,8 @@ type Kind = 'tasks' | 'projects' | 'folders' | 'tags';
 const KINDS: Kind[] = ['tasks', 'projects', 'folders', 'tags'];
 const META_KEY = 'tomfocus-sync';
 const PUSH_CHUNK = 500;
+/** Keep each request well under Vercel's 4.5 MB body limit. */
+const PUSH_BYTES = 1_500_000;
 
 interface Pending {
   kind: Kind;
@@ -196,8 +198,21 @@ async function pushPending() {
     const deleted = p.deleted || rec === undefined;
     return { kind: p.kind, id: p.id, deleted, data: deleted ? null : rec, updatedAt: p.updatedAt };
   });
-  for (let i = 0; i < changes.length; i += PUSH_CHUNK) {
-    const chunk = changes.slice(i, i + PUSH_CHUNK);
+  const chunks: (typeof changes)[] = [];
+  let chunk: typeof changes = [];
+  let bytes = 0;
+  for (const c of changes) {
+    const size = JSON.stringify(c).length;
+    if (chunk.length && (chunk.length >= PUSH_CHUNK || bytes + size > PUSH_BYTES)) {
+      chunks.push(chunk);
+      chunk = [];
+      bytes = 0;
+    }
+    chunk.push(c);
+    bytes += size;
+  }
+  if (chunk.length) chunks.push(chunk);
+  for (const chunk of chunks) {
     await api<SyncResponse>('/api/sync', { changes: chunk, since: null });
     for (const c of chunk) {
       const key = `${c.kind}:${c.id}`;

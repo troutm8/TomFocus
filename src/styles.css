@@ -659,6 +659,15 @@ code {
   border-radius: 6px;
   touch-action: pan-y;
   -webkit-touch-callout: none;
+  /*
+   * Big libraries: the browser skips laying out rows that are off screen. That also clips
+   * anything drawn outside the row, so the row reaches 16px further left to hold the drag handle.
+   */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
+  --handle-room: 16px;
+  padding-left: var(--handle-room);
+  margin-left: calc(-1 * var(--handle-room));
 }
 
 .row {
@@ -676,7 +685,7 @@ code {
 
 .swipe-bg {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--handle-room, 0);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -743,7 +752,7 @@ body.dragging * {
 .drop-after::after {
   content: '';
   position: absolute;
-  left: var(--indent);
+  left: calc(var(--indent) + var(--handle-room, 0px));
   right: 4px;
   height: 3px;
   border-radius: 2px;
@@ -753,11 +762,11 @@ body.dragging * {
 }
 
 .drop-before::before {
-  top: -2px;
+  top: 0;
 }
 
 .drop-after::after {
-  bottom: -2px;
+  bottom: 0;
 }
 
 .drop-inside > .row {
@@ -1330,6 +1339,91 @@ textarea.note {
   color: var(--muted);
 }
 
+/* ---------- Import ---------- */
+
+.import-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 15vh);
+  overflow-y: auto;
+}
+
+.import-step {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+
+.import-step h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.import-step p {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.import-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.import-area {
+  width: 100%;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.import-summary {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--selected);
+  font-size: 13px;
+}
+
+.import-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.import-summary ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.import-summary p {
+  margin: 6px 0 0;
+}
+
+.import-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 4px;
+  color: var(--warn);
+}
+
+.import-warnings svg,
+.import-error svg {
+  vertical-align: -2px;
+}
+
+.import-error {
+  margin-top: 10px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
 /* ---------- Sync ---------- */
 
 .splash {
@@ -1519,6 +1613,10 @@ textarea.note {
   .content {
     padding: 4px 6px calc(var(--tabbar-h) + var(--safe-bottom) + 88px);
     -webkit-overflow-scrolling: touch;
+  }
+
+  .row-wrap {
+    --handle-room: 0px;
   }
 
   /* Rows: bigger touch targets */
@@ -1821,6 +1919,12 @@ textarea.note {
   }
   .help-cols {
     grid-template-columns: 1fr;
+  }
+  .import-dialog {
+    max-height: calc(100dvh - var(--safe-top) - 24px);
+  }
+  .import-area {
+    font-size: 16px;
   }
 }
 

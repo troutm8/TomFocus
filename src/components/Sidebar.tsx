@@ -1,5 +1,4 @@
 import { ChevronRight, Download, Folder as FolderIcon, FolderPlus, HelpCircle, Plus, RotateCcw, Tag as TagIcon, Upload } from 'lucide-react';
-import { useRef } from 'react';
 import { exportData } from '../actions';
 import { usePerspectiveBadges } from '../badges';
 import {
@@ -14,7 +13,7 @@ import {
 } from '../logic';
 import { PERSPECTIVES, viewFor } from '../perspectives';
 import { seedData } from '../seed';
-import { isValidData, useData } from '../store';
+import { useData } from '../store';
 import type { ID } from '../types';
 import { type View, isMobileNow, showDetails, useToday, useUI } from '../ui';
 import { SyncStatus } from './SyncUI';
@@ -32,7 +31,6 @@ export function Sidebar() {
   const selection = useUI((s) => s.selection);
   const collapsed = useUI((s) => s.collapsed);
   const filter = useUI((s) => s.filter);
-  const fileRef = useRef<HTMLInputElement>(null);
   const dropProject = useDrag((s) => s.overProject);
   const ui = useUI.getState();
 
@@ -139,18 +137,6 @@ export function Sidebar() {
     showDetails({ type: 'tag', id });
   };
 
-  const onImport = async (file: File) => {
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (!isValidData(parsed)) throw new Error('Not a TomFocus export');
-      if (!confirm('Replace all your current data with this file?')) return;
-      useData.getState().replaceData(parsed);
-      ui.select(null);
-    } catch (err) {
-      alert(`Could not import: ${(err as Error).message}`);
-    }
-  };
-
   const hiddenCount = allProjectsInOrder(data).filter((p) => !isProjectRemaining(p)).length;
 
   return (
@@ -215,7 +201,7 @@ export function Sidebar() {
         <button onClick={exportData} title="Export a backup (JSON)">
           <Download size={14} /> Export
         </button>
-        <button onClick={() => fileRef.current?.click()} title="Import a backup">
+        <button onClick={() => ui.setImport(true)} title="Import from OmniFocus or a backup">
           <Upload size={14} /> Import
         </button>
         <button
@@ -232,17 +218,6 @@ export function Sidebar() {
         <button onClick={() => ui.setHelp(true)} title="Keyboard shortcuts (?)" aria-label="Help">
           <HelpCircle size={14} />
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onImport(f);
-            e.target.value = '';
-          }}
-        />
       </div>
     </nav>
   );

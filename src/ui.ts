@@ -29,6 +29,7 @@ interface UIState {
   sidebarOpen: boolean;
   quickEntryOpen: boolean;
   helpOpen: boolean;
+  importOpen: boolean;
   /** Phone layout: the details sheet (the inspector) is showing. */
   sheetOpen: boolean;
   /** Phone layout: the search field is showing. */
@@ -47,6 +48,7 @@ interface UIState {
   toggleSidebar(open?: boolean): void;
   setQuickEntry(open: boolean): void;
   setHelp(open: boolean): void;
+  setImport(open: boolean): void;
   openSheet(sel: Selection): void;
   closeSheet(): void;
   toggleSearch(open?: boolean): void;
@@ -67,6 +69,7 @@ export const useUI = create<UIState>()(
       sidebarOpen: false,
       quickEntryOpen: false,
       helpOpen: false,
+      importOpen: false,
       sheetOpen: false,
       searchOpen: false,
       collapsed: {},
@@ -83,6 +86,7 @@ export const useUI = create<UIState>()(
       toggleSidebar: (open) => set((s) => ({ sidebarOpen: open ?? !s.sidebarOpen })),
       setQuickEntry: (quickEntryOpen) => set({ quickEntryOpen }),
       setHelp: (helpOpen) => set({ helpOpen }),
+      setImport: (importOpen) => set({ importOpen, sidebarOpen: false }),
       openSheet: (selection) => set({ selection, sheetOpen: true, sidebarOpen: false }),
       closeSheet: () => set({ sheetOpen: false }),
       toggleSearch: (open) => set((s) => ({ searchOpen: open ?? !s.searchOpen, search: open === false ? '' : s.search })),

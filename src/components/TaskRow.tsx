@@ -1,5 +1,6 @@
 import { Check, ChevronRight, Flag, GripVertical, Info, ListOrdered, Repeat, StickyNote } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   deleteTaskWithConfirm,
   focusAdjacentRow,
@@ -22,8 +23,33 @@ interface Props {
   showProject?: boolean;
 }
 
-export function TaskRow({ task, depth = 0, outline = false, showProject = false }: Props) {
-  const data = useData();
+/**
+ * Everything a row shows that depends on other records, reduced to primitives so a row only
+ * re-renders when what it displays changes (large libraries have thousands of rows).
+ */
+function useRowFacts(task: Task, today: string) {
+  return useData(
+    useShallow((data) => {
+      const project = task.projectId ? data.projects[task.projectId] : undefined;
+      const parent = task.parentId ? data.tasks[task.parentId] : undefined;
+      const tags = task.tagIds
+        .map((id) => data.tags[id])
+        .filter(Boolean)
+        .map((t) => `${t.onHold ? '1' : '0'}${t.id}\u0000${t.name}`)
+        .join('\u0001');
+      return {
+        avail: taskAvailability(data, task, today),
+        isGroup: childrenOf(data, task.id).length > 0,
+        flagged: effectiveFlagged(data, task),
+        projectName: project ? project.name : null,
+        parentTitle: parent ? parent.title || 'Untitled' : null,
+        tags,
+      };
+    }),
+  );
+}
+
+export const TaskRow = memo(function TaskRow({ task, depth = 0, outline = false, showProject = false }: Props) {
   const today = useToday();
   const selected = useUI((s) => s.selection?.type === 'task' && s.selection.id === task.id);
   const focusId = useUI((s) => s.focusId);
@@ -40,13 +66,8 @@ export function TaskRow({ task, depth = 0, outline = false, showProject = false 
     }
   }, [focusId, task.id]);
 
-  const avail = taskAvailability(data, task, today);
-  const kids = childrenOf(data, task.id);
-  const isGroup = kids.length > 0;
-  const flagged = effectiveFlagged(data, task);
+  const { avail, isGroup, flagged, projectName, parentTitle, tags } = useRowFacts(task, today);
   const ds = avail === 'completed' || avail === 'dropped' ? null : dueState(task.dueDate, today);
-  const project = task.projectId ? data.projects[task.projectId] : undefined;
-  const parent = task.parentId ? data.tasks[task.parentId] : undefined;
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -85,19 +106,18 @@ export function TaskRow({ task, depth = 0, outline = false, showProject = false 
   if (showProject) {
     meta.push(
       <span key="proj" className="meta-project">
-        {project ? project.name : 'Inbox'}
-        {parent ? ` › ${parent.title || 'Untitled'}` : ''}
+        {projectName ?? 'Inbox'}
+        {parentTitle ? ` › ${parentTitle}` : ''}
       </span>,
     );
   }
-  for (const id of task.tagIds) {
-    const tag = data.tags[id];
-    if (tag)
-      meta.push(
-        <span key={id} className={`chip ${tag.onHold ? 'chip-hold' : ''}`}>
-          {tag.name}
-        </span>,
-      );
+  for (const entry of tags ? tags.split('\u0001') : []) {
+    const [key, name] = entry.split('\u0000');
+    meta.push(
+      <span key={key} className={`chip ${key[0] === '1' ? 'chip-hold' : ''}`}>
+        {name}
+      </span>,
+    );
   }
   if (task.deferDate && task.deferDate > today)
     meta.push(
@@ -203,4 +223,4 @@ export function TaskRow({ task, depth = 0, outline = false, showProject = false 
       </div>
     </div>
   );
-}
+});

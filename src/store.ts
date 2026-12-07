@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { type PersistStorage, type StorageValue, persist } from 'zustand/middleware';
 import { todayStr } from './dates';
 import * as ops from './ops';
 import { seedData } from './seed';
@@ -44,6 +44,48 @@ export function isValidData(x: unknown): x is Data {
   return ['folders', 'projects', 'tasks', 'tags'].every((k) => d[k] && typeof d[k] === 'object');
 }
 
+/**
+ * localStorage, but writes are batched: serialising a large library on every keystroke is slow.
+ * Pending writes are flushed after a short pause, and whenever the page is hidden or closed.
+ */
+const SAVE_DELAY_MS = 400;
+function batchedStorage<S>(): PersistStorage<S> {
+  let queued: { name: string; value: StorageValue<S> } | null = null;
+  let timer = 0;
+  const flush = () => {
+    clearTimeout(timer);
+    if (!queued) return;
+    const { name, value } = queued;
+    queued = null;
+    try {
+      localStorage.setItem(name, JSON.stringify(value));
+    } catch (e) {
+      console.error('TomFocus could not save to this browser’s storage', e);
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
+  }
+  return {
+    getItem: (name) => {
+      if (queued?.name === name) return queued.value;
+      const raw = localStorage.getItem(name);
+      return raw ? (JSON.parse(raw) as StorageValue<S>) : null;
+    },
+    setItem: (name, value) => {
+      queued = { name, value };
+      clearTimeout(timer);
+      timer = setTimeout(flush, SAVE_DELAY_MS) as unknown as number;
+    },
+    removeItem: (name) => {
+      if (queued?.name === name) queued = null;
+      localStorage.removeItem(name);
+    },
+  };
+}
+
 export const useData = create<DataStore>()(
   persist(
     (set, get) => {
@@ -83,6 +125,6 @@ export const useData = create<DataStore>()(
         replaceData: (data) => set(pickData(data)),
       };
     },
-    { name: 'tomfocus-data', version: 1, partialize: (s) => pickData(s) },
+    { name: 'tomfocus-data', version: 1, partialize: (s) => pickData(s), storage: batchedStorage<Data>() },
   ),
 );

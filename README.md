@@ -41,6 +41,20 @@ The database has a `users` table, and every record belongs to a user. For now th
 
 The phone layout has a tab bar (Inbox, Forecast, Flagged, Projects, Menu), a **+** button for new actions, and an ⓘ button on each row that opens its details as a sheet. Swipe a row right to complete it or left to flag it. Press and hold a row, then drag, to move it. To install it like an app, open the site in Safari, tap **Share → Add to Home Screen**. It then opens full screen, and works offline once you've opened it with a connection.
 
+## Importing from OmniFocus
+
+Open **Import** (sidebar footer, or Menu on the phone).
+
+1. Choose how many completed and dropped items to bring along, then tap **Run export in OmniFocus** on a Mac, iPhone or iPad that has OmniFocus. OmniFocus asks whether to run the script; choose **Run**. The script (`src/omnifocus/exportScript.js`) only reads your database, and copies folders, projects, tags and actions to the clipboard as JSON. If the button doesn't open OmniFocus, use **Copy script instead**, then paste it into **Automation → Show Console** in OmniFocus on the Mac and press Return.
+2. Back in TomFocus, tap **Paste from clipboard** (or paste into the box, or choose a saved file). Check the summary, then **Import** / **Replace my data**. **Add to my data** keeps what's already there; re-importing with Add updates the same items instead of duplicating them.
+
+The data goes straight from OmniFocus to your TomFocus database. Running scripts needs Omni Automation, which on OmniFocus 3 is part of Pro. Notes on the conversion:
+
+- Dates come in as calendar dates, without times of day.
+- Repeats map to "every N days/weeks/months/years" from the due date or from completion. Rules TomFocus can't express exactly (such as specific weekdays) use the nearest simple interval, and the original rule is copied into the action's note.
+- Dropped tags come in on hold; dropped folders become normal folders.
+- Review intervals and last-reviewed dates carry over.
+
 ## Concepts
 
 - **Inbox**: capture first and organize later.
@@ -94,12 +108,13 @@ Press **?** in the app for the full list. The essentials:
 - `src/ui.ts`: view, selection and filter state
 - `src/sync.ts`: background sync (change tracking, push/pull, sign-in)
 - `api/`: Vercel serverless functions; `api/_lib/` holds the shared database, sync and session code
+- `src/omnifocus/`: the export script run inside OmniFocus, and the converter to TomFocus data
 - `src/components/`: sidebar, toolbar, outline rows, views, inspector, modals
 
 ## Roadmap
 
 - [x] Sync between computers (Vercel + Neon), single password
 - [ ] Separate accounts for family members (and maybe shared projects)
-- [ ] Import from OmniFocus
+- [x] Import from OmniFocus
 - [ ] Custom perspectives (saved filters)
 - [ ] Planned dates and times of day
