@@ -3,6 +3,7 @@ import { deleteTaskWithConfirm, focusAdjacentRow, newActionInContext, toggleComp
 import { Inspector } from './components/Inspector';
 import { Help, QuickEntry } from './components/Modals';
 import { Sidebar } from './components/Sidebar';
+import { LoginScreen, Splash } from './components/SyncUI';
 import { Toolbar } from './components/Toolbar';
 import {
   CompletedView,
@@ -17,6 +18,7 @@ import {
 } from './components/Views';
 import { PERSPECTIVES, viewFor } from './perspectives';
 import { useData } from './store';
+import { useSync } from './sync';
 import { useUI } from './ui';
 
 function MainView() {
@@ -132,6 +134,15 @@ function useGlobalShortcuts() {
 }
 
 export default function App() {
+  const mode = useSync((s) => s.mode);
+  const initialLoading = useSync((s) => s.initialLoading);
+  if (mode === 'checking') return <Splash text="Loading…" />;
+  if (mode === 'login') return <LoginScreen />;
+  if (initialLoading) return <Splash text="Loading your data…" />;
+  return <Workspace />;
+}
+
+function Workspace() {
   useGlobalShortcuts();
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const sidebarOpen = useUI((s) => s.sidebarOpen);

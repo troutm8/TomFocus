@@ -1,0 +1,30 @@
+import { json, readSession, sameOrigin } from './_lib/auth.js';
+import { ensureSchema, getDb } from './_lib/db.js';
+import { pullChanges, pushChanges, validateChanges } from './_lib/sync.js';
+
+/**
+ * Body: { changes: Change[], since: number | null }
+ * Saves the changes, then returns records changed after `since` (unless since is null).
+ */
+export async function POST(req: Request): Promise<Response> {
+  if (!sameOrigin(req)) return json({ error: 'Bad origin' }, 403);
+  const session = readSession(req);
+  if (!session) return json({ error: 'Not signed in' }, 401);
+
+  let body: { changes?: unknown; since?: unknown };
+  let changes;
+  try {
+    body = await req.json();
+    changes = validateChanges(body.changes ?? []);
+  } catch (err) {
+    return json({ error: (err as Error).message || 'Bad request' }, 400);
+  }
+
+  const q = getDb();
+  await ensureSchema(q);
+  await pushChanges(q, session.uid, changes);
+  if (body.since === null || body.since === undefined) return json({ changes: [], cursor: null, hasMore: false });
+  const since = Number(body.since);
+  if (!Number.isFinite(since) || since < 0) return json({ error: 'Bad cursor' }, 400);
+  return json(await pullChanges(q, session.uid, since));
+}

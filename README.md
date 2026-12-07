@@ -11,7 +11,31 @@ npm test           # unit tests for the task logic
 npm run build      # production build in dist/
 ```
 
-Right now your data is stored in the browser (localStorage). Use **Export** and **Import** in the sidebar footer to back it up or move it. Syncing between computers through a database is the next step (see the roadmap).
+`npm run dev` runs the app in **local-only mode**: data stays in that browser's localStorage. The sidebar shows "Local only". Deployed on Vercel with a Neon database, the app syncs between computers instead (see below). **Export** and **Import** in the sidebar footer back up and restore everything as JSON in either mode.
+
+## Deploying to Vercel with sync
+
+How it works: the app saves every change in the browser first, so it's instant and works offline. It then syncs in the background through a few serverless functions in `api/` that store your data in Neon Postgres. When the same item is edited on two computers, the most recent edit wins. Tables are created automatically on first sign-in.
+
+1. **Create the Vercel project.** At vercel.com choose **Add New → Project**, import `troutm8/tomfocus`, and keep the detected settings (framework: Vite). Vercel will redeploy every time `main` changes.
+2. **Connect Neon.** In the Neon console, open your project → **Connect**, and copy the *pooled* connection string. In Vercel → Project → **Settings → Environment Variables**, add `DATABASE_URL` with that value. (Vercel's Storage → Neon integration works too; it sets `DATABASE_URL` for you.)
+3. **Set your password.** Add `APP_PASSWORD` in the same place.
+4. **Redeploy** (Deployments → ⋯ → Redeploy) so the functions pick up the variables. Then open the site and sign in.
+
+Each browser stays signed in for 90 days. Signing out (the icon next to "Synced") removes the data from that browser; it stays on the server. Signing in on a new browser downloads everything from the server.
+
+To run the full app with the API locally, use the Vercel CLI (`npx vercel dev`) with the same variables in `.env.local`.
+
+### Sync API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/session` | Is sync configured, and is this browser signed in? |
+| `POST /api/login` | `{ password }`, sets a signed, HttpOnly session cookie |
+| `POST /api/logout` | Clears the cookie |
+| `POST /api/sync` | `{ changes, since }`: saves changes, returns records changed after the `since` cursor |
+
+The database has a `users` table, and every record belongs to a user. For now there's one user (`owner`), signed in with `APP_PASSWORD`. Adding family members later means adding accounts with their own passwords; existing data doesn't need to change.
 
 ## Concepts
 
@@ -62,11 +86,15 @@ Press **?** in the app for the full list. The essentials:
 - `src/ops.ts`: editing operations (pure Data → Data functions)
 - `src/store.ts`: the Zustand store that wraps `ops`, saved to localStorage
 - `src/ui.ts`: view, selection and filter state
+- `src/sync.ts`: background sync (change tracking, push/pull, sign-in)
+- `api/`: Vercel serverless functions; `api/_lib/` holds the shared database, sync and session code
 - `src/components/`: sidebar, toolbar, outline rows, views, inspector, modals
 
 ## Roadmap
 
-- [ ] Sync between computers through a hosted database (Neon Postgres plus a small API and login)
+- [x] Sync between computers (Vercel + Neon), single password
+- [ ] Separate accounts for family members (and maybe shared projects)
+- [ ] Import from OmniFocus
 - [ ] Custom perspectives (saved filters)
 - [ ] Drag and drop to reorder and move actions
 - [ ] Planned dates and times of day

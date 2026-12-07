@@ -284,6 +284,7 @@ code {
 .sidebar-footer {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 12px 0;
   border-top: 1px solid var(--border);
@@ -1233,5 +1234,87 @@ textarea.note {
   }
   .help-cols {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Sync ---------- */
+
+.splash {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+
+.splash-logo {
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(340px, 100%);
+  text-align: center;
+}
+
+.login-card h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.login-card input {
+  padding: 9px 12px;
+  font-size: 15px;
+}
+
+.login-card .btn {
+  justify-content: center;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.login-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.sync-status {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.sidebar-footer .sync-main {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.sidebar-footer .sync-main:disabled {
+  cursor: default;
+}
+
+.sync-error .sync-main,
+.sync-unconfigured .sync-main {
+  color: var(--danger);
+}
+
+.sync-offline .sync-main {
+  color: var(--warn);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }

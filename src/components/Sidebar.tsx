@@ -19,6 +19,7 @@ import { seedData } from '../seed';
 import { isValidData, useData } from '../store';
 import type { ID } from '../types';
 import { type View, useToday, useUI } from '../ui';
+import { SyncStatus } from './SyncUI';
 import { ProjectTypeIcon } from './Views';
 
 function sameView(a: View, b: View) {
@@ -220,6 +221,7 @@ export function Sidebar() {
       <div className="nav-section">{renderTags(null, 0)}</div>
 
       <div className="sidebar-footer">
+        <SyncStatus />
         <button onClick={exportData} title="Export a backup (JSON)">
           <Download size={14} /> Export
         </button>
