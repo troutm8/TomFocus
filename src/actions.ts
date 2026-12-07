@@ -91,7 +91,10 @@ export function deleteTaskWithConfirm(id: ID): void {
   const hasKids = Object.values(data.tasks).some((x) => x.parentId === id);
   if (hasKids && !confirm(`Delete “${t.title || 'Untitled'}” and its subtasks?`)) return;
   const ui = useUI.getState();
-  if (ui.selection?.id === id) ui.select(null);
+  if (ui.selection?.id === id) {
+    ui.select(null);
+    ui.closeSheet();
+  }
   data.deleteTask(id);
 }
 

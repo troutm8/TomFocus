@@ -29,6 +29,10 @@ interface UIState {
   sidebarOpen: boolean;
   quickEntryOpen: boolean;
   helpOpen: boolean;
+  /** Phone layout: the details sheet (the inspector) is showing. */
+  sheetOpen: boolean;
+  /** Phone layout: the search field is showing. */
+  searchOpen: boolean;
   collapsed: Record<string, boolean>;
   /** Items that stay visible until the view changes, even if they no longer match the filter. */
   sticky: Record<ID, true>;
@@ -43,6 +47,9 @@ interface UIState {
   toggleSidebar(open?: boolean): void;
   setQuickEntry(open: boolean): void;
   setHelp(open: boolean): void;
+  openSheet(sel: Selection): void;
+  closeSheet(): void;
+  toggleSearch(open?: boolean): void;
   toggleCollapsed(key: string): void;
   addSticky(id: ID): void;
   requestFocus(id: string | null): void;
@@ -60,12 +67,15 @@ export const useUI = create<UIState>()(
       sidebarOpen: false,
       quickEntryOpen: false,
       helpOpen: false,
+      sheetOpen: false,
+      searchOpen: false,
       collapsed: {},
       sticky: {},
       focusId: null,
       forecastDay: null,
 
-      setView: (view) => set({ view, sticky: {}, search: '', forecastDay: null, sidebarOpen: false }),
+      setView: (view) =>
+        set({ view, sticky: {}, search: '', forecastDay: null, sidebarOpen: false, sheetOpen: false, searchOpen: false }),
       select: (selection) => set({ selection }),
       setFilter: (filter) => set({ filter, sticky: {} }),
       setSearch: (search) => set({ search }),
@@ -73,6 +83,9 @@ export const useUI = create<UIState>()(
       toggleSidebar: (open) => set((s) => ({ sidebarOpen: open ?? !s.sidebarOpen })),
       setQuickEntry: (quickEntryOpen) => set({ quickEntryOpen }),
       setHelp: (helpOpen) => set({ helpOpen }),
+      openSheet: (selection) => set({ selection, sheetOpen: true, sidebarOpen: false }),
+      closeSheet: () => set({ sheetOpen: false }),
+      toggleSearch: (open) => set((s) => ({ searchOpen: open ?? !s.searchOpen, search: open === false ? '' : s.search })),
       toggleCollapsed: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
       addSticky: (id) => set((s) => ({ sticky: { ...s.sticky, [id]: true } })),
       requestFocus: (focusId) => set({ focusId }),
@@ -94,4 +107,32 @@ export function useToday(): string {
     return () => clearInterval(h);
   }, []);
   return today;
+}
+
+const MOBILE_QUERY = '(max-width: 760px)';
+
+export function isMobileNow(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches;
+}
+
+/** True on phone-sized screens, where the layout switches to tabs and sheets. */
+export function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(isMobileNow);
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const onChange = () => setMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return mobile;
+}
+
+/** Show an item's details: the side inspector on desktop, the bottom sheet on a phone. */
+export function showDetails(sel: Selection): void {
+  const ui = useUI.getState();
+  if (isMobileNow()) ui.openSheet(sel);
+  else {
+    ui.select(sel);
+    ui.toggleInspector(true);
+  }
 }

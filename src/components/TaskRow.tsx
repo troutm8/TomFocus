@@ -1,4 +1,4 @@
-import { ChevronRight, Flag, ListOrdered, Repeat, StickyNote } from 'lucide-react';
+import { ChevronRight, Flag, Info, ListOrdered, Repeat, StickyNote } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import {
   deleteTaskWithConfirm,
@@ -11,7 +11,7 @@ import { formatDate, formatEstimate } from '../dates';
 import { childrenOf, dueState, effectiveFlagged, taskAvailability } from '../logic';
 import { useData } from '../store';
 import type { Task } from '../types';
-import { useToday, useUI } from '../ui';
+import { showDetails, useToday, useUI } from '../ui';
 
 interface Props {
   task: Task;
@@ -161,6 +161,14 @@ export function TaskRow({ task, depth = 0, outline = false, showProject = false 
         tabIndex={-1}
       >
         <Flag size={14} />
+      </button>
+      <button
+        className="row-info"
+        onClick={() => showDetails({ type: 'task', id: task.id })}
+        aria-label="Details"
+        tabIndex={-1}
+      >
+        <Info size={18} />
       </button>
     </div>
   );

@@ -1,8 +1,9 @@
-import { Menu, PanelRight, Plus, Search, Zap } from 'lucide-react';
+import { Info, PanelRight, Plus, Search, X, Zap } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { newActionInContext } from '../actions';
 import { PERSPECTIVES } from '../perspectives';
 import { useData } from '../store';
-import { type Filter, useUI } from '../ui';
+import { type Filter, showDetails, useUI } from '../ui';
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'available', label: 'Available' },
@@ -15,6 +16,7 @@ export function Toolbar() {
   const filter = useUI((s) => s.filter);
   const search = useUI((s) => s.search);
   const inspectorOpen = useUI((s) => s.inspectorOpen);
+  const searchOpen = useUI((s) => s.searchOpen);
   const title = useData((s) => {
     if (view.kind === 'project') return s.projects[view.id]?.name || 'Untitled project';
     if (view.kind === 'tag') return s.tags[view.id]?.name || 'Untitled tag';
@@ -25,11 +27,31 @@ export function Toolbar() {
 
   return (
     <header className="toolbar">
-      <button className="icon-btn mobile-only" onClick={() => ui.toggleSidebar()} aria-label="Menu">
-        <Menu size={18} />
-      </button>
       <h1 className="toolbar-title">{title}</h1>
       <div className="toolbar-spacer" />
+      {(view.kind === 'project' || view.kind === 'tag') && (
+        <button
+          className="icon-btn mobile-only"
+          onClick={() => showDetails({ type: view.kind === 'project' ? 'project' : 'tag', id: view.id })}
+          aria-label={view.kind === 'project' ? 'Project details' : 'Tag details'}
+        >
+          <Info size={20} />
+        </button>
+      )}
+      <button
+        className={`icon-btn mobile-only ${searchOpen ? 'on' : ''}`}
+        onClick={() => {
+          // Focus inside the tap (after the field is shown) so iOS opens the keyboard.
+          flushSync(() => ui.toggleSearch());
+          if (!searchOpen) document.getElementById('search')?.focus();
+        }}
+        aria-label="Search"
+      >
+        {searchOpen ? <X size={20} /> : <Search size={20} />}
+      </button>
+      <button className="icon-btn mobile-only" onClick={() => ui.setQuickEntry(true)} aria-label="Quick entry">
+        <Zap size={20} />
+      </button>
       {showFilter && (
         <div className="segmented" role="radiogroup" aria-label="Show">
           {FILTERS.map((f) => (
@@ -45,7 +67,7 @@ export function Toolbar() {
           ))}
         </div>
       )}
-      <label className="search">
+      <label className={`search ${searchOpen ? 'open' : ''}`}>
         <Search size={14} />
         <input
           id="search"
@@ -55,14 +77,14 @@ export function Toolbar() {
           onKeyDown={(e) => e.key === 'Escape' && (ui.setSearch(''), e.currentTarget.blur())}
         />
       </label>
-      <button className="btn" onClick={() => ui.setQuickEntry(true)} title="Quick entry (Q)">
+      <button className="btn desktop-only" onClick={() => ui.setQuickEntry(true)} title="Quick entry (Q)">
         <Zap size={14} /> <span className="hide-narrow">Quick entry</span>
       </button>
-      <button className="btn primary" onClick={() => newActionInContext()} title="New action (N)">
+      <button className="btn primary desktop-only" onClick={() => newActionInContext()} title="New action (N)">
         <Plus size={14} /> <span className="hide-narrow">New action</span>
       </button>
       <button
-        className={`icon-btn ${inspectorOpen ? 'on' : ''}`}
+        className={`icon-btn desktop-only ${inspectorOpen ? 'on' : ''}`}
         onClick={() => ui.toggleInspector()}
         title="Inspector (I)"
         aria-label="Toggle inspector"

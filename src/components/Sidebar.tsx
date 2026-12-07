@@ -1,15 +1,13 @@
 import { ChevronRight, Download, Folder as FolderIcon, FolderPlus, HelpCircle, Plus, RotateCcw, Tag as TagIcon, Upload } from 'lucide-react';
 import { useRef } from 'react';
 import { exportData } from '../actions';
+import { usePerspectiveBadges } from '../badges';
 import {
   allProjectsInOrder,
   countActionable,
-  dueState,
-  effectiveFlagged,
   foldersIn,
   isActionable,
   isProjectRemaining,
-  needsReview,
   projectsIn,
   tagsIn,
   tasksInOutlineOrder,
@@ -18,7 +16,7 @@ import { PERSPECTIVES, viewFor } from '../perspectives';
 import { seedData } from '../seed';
 import { isValidData, useData } from '../store';
 import type { ID } from '../types';
-import { type View, useToday, useUI } from '../ui';
+import { type View, isMobileNow, showDetails, useToday, useUI } from '../ui';
 import { SyncStatus } from './SyncUI';
 import { ProjectTypeIcon } from './Views';
 
@@ -37,22 +35,7 @@ export function Sidebar() {
   const ui = useUI.getState();
 
   const allTasks = Object.values(data.tasks);
-  const badges: Partial<Record<View['kind'], { n: number; tone?: string }>> = {
-    inbox: { n: tasksInOutlineOrder(data, null).filter((t) => !t.completedAt && !t.droppedAt).length },
-    forecast: (() => {
-      let overdue = 0;
-      let todayN = 0;
-      for (const t of allTasks) {
-        if (t.completedAt || t.droppedAt) continue;
-        const ds = dueState(t.dueDate, today);
-        if (ds === 'overdue') overdue++;
-        else if (ds === 'today') todayN++;
-      }
-      return { n: overdue + todayN, tone: overdue ? 'danger' : 'warn' };
-    })(),
-    flagged: { n: allTasks.filter((t) => effectiveFlagged(data, t) && isActionable(data, t, today)).length, tone: 'flag' },
-    review: { n: Object.values(data.projects).filter((p) => needsReview(p, today)).length },
-  };
+  const badges = usePerspectiveBadges();
 
   const go = (v: View, sel: typeof selection = null) => {
     ui.setView(v);
@@ -72,7 +55,7 @@ export function Sidebar() {
           <div
             className={`nav-item folder ${selection?.type === 'folder' && selection.id === f.id ? 'selected' : ''}`}
             style={{ paddingLeft: 8 + depth * 14 }}
-            onClick={() => ui.select({ type: 'folder', id: f.id })}
+            onClick={() => (isMobileNow() ? showDetails({ type: 'folder', id: f.id }) : ui.select({ type: 'folder', id: f.id }))}
           >
             <button
               className={`disclosure ${isCollapsed ? '' : 'open'}`}
@@ -145,13 +128,12 @@ export function Sidebar() {
   const newFolder = () => {
     const parentId = selection?.type === 'folder' ? selection.id : null;
     const id = useData.getState().addFolder({ name: 'New folder', parentId });
-    ui.select({ type: 'folder', id });
-    ui.toggleInspector(true);
+    showDetails({ type: 'folder', id });
   };
   const newTag = () => {
     const id = useData.getState().addTag({ name: 'New tag' });
     go({ kind: 'tag', id }, { type: 'tag', id });
-    ui.toggleInspector(true);
+    showDetails({ type: 'tag', id });
   };
 
   const onImport = async (file: File) => {

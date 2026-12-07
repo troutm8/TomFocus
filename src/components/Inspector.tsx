@@ -16,7 +16,7 @@ import {
 } from '../logic';
 import { useData } from '../store';
 import type { DateStr, Folder, ID, Project, RepeatRule, Tag, Task } from '../types';
-import { useToday, useUI } from '../ui';
+import { useIsMobile, useToday, useUI } from '../ui';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -363,6 +363,7 @@ function ProjectInspector({ project }: { project: Project }) {
             if (!confirm(`Delete project “${project.name || 'Untitled'}” and all of its actions?`)) return;
             const ui = useUI.getState();
             ui.select(null);
+            ui.closeSheet();
             if (ui.view.kind === 'project' && ui.view.id === project.id) ui.setView({ kind: 'projects' });
             store.deleteProject(project.id);
           }}
@@ -396,6 +397,7 @@ function FolderInspector({ folder }: { folder: Folder }) {
           onClick={() => {
             if (!confirm('Delete this folder? Its projects and folders move up a level.')) return;
             useUI.getState().select(null);
+            useUI.getState().closeSheet();
             store.deleteFolder(folder.id);
           }}
         >
@@ -445,6 +447,7 @@ function TagInspector({ tag }: { tag: Tag }) {
             if (!confirm(`Delete tag “${tag.name}”? It is removed from every action.`)) return;
             const ui = useUI.getState();
             ui.select(null);
+            ui.closeSheet();
             if (ui.view.kind === 'tag' && ui.view.id === tag.id) ui.setView({ kind: 'tags' });
             store.deleteTag(tag.id);
           }}
@@ -457,6 +460,7 @@ function TagInspector({ tag }: { tag: Tag }) {
 }
 
 export function Inspector() {
+  const isMobile = useIsMobile();
   const selection = useUI((s) => s.selection);
   const item = useData((s) => {
     if (!selection) return null;
@@ -482,10 +486,17 @@ export function Inspector() {
   return (
     <aside className="inspector">
       <div className="inspector-bar">
-        <span>Inspector</span>
-        <button className="icon-btn small" onClick={() => useUI.getState().toggleInspector(false)} aria-label="Close inspector">
-          <X size={14} />
-        </button>
+        {isMobile && <div className="sheet-grabber" />}
+        <span>{isMobile ? 'Details' : 'Inspector'}</span>
+        {isMobile ? (
+          <button className="btn primary sheet-done" onClick={() => useUI.getState().closeSheet()}>
+            Done
+          </button>
+        ) : (
+          <button className="icon-btn small" onClick={() => useUI.getState().toggleInspector(false)} aria-label="Close inspector">
+            <X size={14} />
+          </button>
+        )}
       </div>
       <div className="inspector-scroll">{body}</div>
     </aside>

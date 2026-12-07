@@ -37,6 +37,10 @@ To run the full app with the API locally, use the Vercel CLI (`npx vercel dev`) 
 
 The database has a `users` table, and every record belongs to a user. For now there's one user (`owner`), signed in with `APP_PASSWORD`. Adding family members later means adding accounts with their own passwords; existing data doesn't need to change.
 
+## On iPhone
+
+The phone layout has a tab bar (Inbox, Forecast, Flagged, Projects, Menu), a **+** button for new actions, and an ⓘ button on each row that opens its details as a sheet. To install it like an app, open the site in Safari, tap **Share → Add to Home Screen**. It then opens full screen, and works offline once you've opened it with a connection.
+
 ## Concepts
 
 - **Inbox**: capture first and organize later.

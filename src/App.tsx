@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { deleteTaskWithConfirm, focusAdjacentRow, newActionInContext, toggleComplete } from './actions';
 import { Inspector } from './components/Inspector';
+import { Fab, TabBar } from './components/MobileNav';
 import { Help, QuickEntry } from './components/Modals';
 import { Sidebar } from './components/Sidebar';
 import { LoginScreen, Splash } from './components/SyncUI';
@@ -19,7 +20,7 @@ import {
 import { PERSPECTIVES, viewFor } from './perspectives';
 import { useData } from './store';
 import { useSync } from './sync';
-import { useUI } from './ui';
+import { useIsMobile, useUI } from './ui';
 
 function MainView() {
   const view = useUI((s) => s.view);
@@ -54,6 +55,8 @@ function isTyping(el: Element | null): boolean {
 function useGlobalShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A field (row title, quick entry…) already handled this key.
+      if (e.defaultPrevented) return;
       const ui = useUI.getState();
       const data = useData.getState();
       const active = document.activeElement;
@@ -61,6 +64,7 @@ function useGlobalShortcuts() {
       if (e.key === 'Escape') {
         if (ui.quickEntryOpen) ui.setQuickEntry(false);
         else if (ui.helpOpen) ui.setHelp(false);
+        else if (ui.sheetOpen) ui.closeSheet();
         else if (isTyping(active)) (active as HTMLElement).blur();
         else if (ui.sidebarOpen) ui.toggleSidebar(false);
         else ui.select(null);
@@ -144,23 +148,32 @@ export default function App() {
 
 function Workspace() {
   useGlobalShortcuts();
+  const isMobile = useIsMobile();
   const inspectorOpen = useUI((s) => s.inspectorOpen);
+  const sheetOpen = useUI((s) => s.sheetOpen);
   const sidebarOpen = useUI((s) => s.sidebarOpen);
   const quickEntryOpen = useUI((s) => s.quickEntryOpen);
   const helpOpen = useUI((s) => s.helpOpen);
   const view = useUI((s) => s.view);
+  const showInspector = isMobile ? sheetOpen : inspectorOpen;
+  const ui = useUI.getState();
 
   return (
-    <div className={`app ${inspectorOpen ? 'with-inspector' : ''} ${sidebarOpen ? 'sidebar-open' : ''}`}>
+    <div
+      className={`app ${!isMobile && inspectorOpen ? 'with-inspector' : ''} ${sidebarOpen ? 'sidebar-open' : ''} ${isMobile ? 'is-mobile' : ''}`}
+    >
       <Sidebar />
-      {sidebarOpen && <div className="scrim" onClick={() => useUI.getState().toggleSidebar(false)} />}
+      {sidebarOpen && <div className="scrim" onClick={() => ui.toggleSidebar(false)} />}
       <main className="main">
         <Toolbar />
         <div className="content" key={JSON.stringify(view)}>
           <MainView />
         </div>
       </main>
-      {inspectorOpen && <Inspector />}
+      {isMobile && sheetOpen && <div className="scrim sheet-scrim" onClick={() => ui.closeSheet()} />}
+      {showInspector && <Inspector />}
+      {isMobile && !sheetOpen && <Fab />}
+      {isMobile && <TabBar />}
       {quickEntryOpen && <QuickEntry />}
       {helpOpen && <Help />}
     </div>
