@@ -1,12 +1,14 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
+import * as backups from '../backups.js';
 import * as login from '../login.js';
 import * as logout from '../logout.js';
 import * as session from '../session.js';
 import * as sync from '../sync.js';
 import { LOGIN_LIMITS, SESSION_DAYS, countLoginAttempt } from './auth.js';
 import { OWNER_ID, ensureOwner, ensureSchema, setDb, type Query } from './db.js';
-import { pullChanges, pushChanges, validateChanges } from './sync.js';
+import { MAX_CLOCK_AHEAD_MS, MAX_RECORD_BYTES, pullChanges, pushChanges, validateChanges } from './sync.js';
+import { hashPassword, setUserPassword, verifyPassword } from './users.js';
 
 let q: Query;
 
@@ -185,5 +187,142 @@ describe('sign-in and sessions', () => {
     for (let i = 0; i < 5; i++) await countLoginAttempt(q, '1.1.1.1');
     await signIn('1.1.1.1');
     expect(await q(`select * from login_attempts where key = 'ip:1.1.1.1'`)).toEqual([]);
+  });
+});
+
+describe('limits on incoming changes', () => {
+  it('rejects oversized records', () => {
+    const big = { kind: 'tasks', id: 'x', data: { note: 'a'.repeat(MAX_RECORD_BYTES) }, deleted: false, updatedAt: 1 };
+    expect(() => validateChanges([big])).toThrow(/too large/);
+  });
+
+  it('treats edits dated in the future as made now', () => {
+    const now = 1_000_000;
+    const [c] = validateChanges([task('a', 'from a fast clock', now + 365 * 86_400_000)], now);
+    expect(c.updatedAt).toBe(now + MAX_CLOCK_AHEAD_MS);
+    const [d] = validateChanges([task('b', 'normal', now - 5)], now);
+    expect(d.updatedAt).toBe(now - 5);
+  });
+});
+
+describe('passwords', () => {
+  it('stores salted hashes and checks them', async () => {
+    const a = await hashPassword('correct horse battery');
+    const b = await hashPassword('correct horse battery');
+    expect(a).not.toContain('correct');
+    expect(a).not.toBe(b);
+    expect(await verifyPassword(a, 'correct horse battery')).toBe(true);
+    expect(await verifyPassword(a, 'correct horse batterz')).toBe(false);
+  });
+
+  it('refuses short passwords and odd names', async () => {
+    await expect(setUserPassword(q, 'kid', 'kid', 'short')).rejects.toThrow(/at least/);
+    await expect(setUserPassword(q, 'kid', 'bad name!', 'long enough pass')).rejects.toThrow(/Names/);
+  });
+});
+
+describe('separate accounts', () => {
+  const BASE = 'https://tomfocus.test';
+  const req = (path: string, opts: { body?: unknown; cookie?: string } = {}) =>
+    new Request(BASE + path, {
+      method: opts.body === undefined ? 'GET' : 'POST',
+      headers: { 'content-type': 'application/json', 'x-real-ip': '5.5.5.5', ...(opts.cookie ? { cookie: opts.cookie } : {}) },
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+  const signIn = async (body: Record<string, string>) => {
+    const res = await login.POST(req('/api/login', { body }));
+    expect(res.status).toBe(200);
+    return (res.headers.get('set-cookie') ?? '').split(';')[0];
+  };
+  const pull = async (cookie: string) =>
+    ((await (await sync.POST(req('/api/sync', { body: { changes: [], since: 0 }, cookie }))).json()) as {
+      changes: { id: string; data: { title: string } }[];
+    }).changes;
+  const push = (cookie: string, changes: unknown[]) =>
+    sync.POST(req('/api/sync', { body: { changes, since: null }, cookie }));
+
+  let owner: string;
+  let kid: string;
+  beforeEach(async () => {
+    process.env.APP_PASSWORD = 'test-pass';
+    setDb(q);
+    await setUserPassword(q, 'u-kid', 'Kid', 'kids own password', 'Kid');
+    owner = await signIn({ password: 'test-pass' });
+    kid = await signIn({ name: 'kid', password: 'kids own password' });
+  });
+
+  it('signs in by name only with that person’s password', async () => {
+    expect((await login.POST(req('/api/login', { body: { name: 'kid', password: 'test-pass' } }))).status).toBe(401);
+    expect((await login.POST(req('/api/login', { body: { name: 'nobody', password: 'x' } }))).status).toBe(401);
+    // Names are not case sensitive.
+    await signIn({ name: '  KID ', password: 'kids own password' });
+  });
+
+  it('never shows one person’s records to another, even with the same ids', async () => {
+    await push(owner, [task('a', 'owner secret', 1)]);
+    expect(await pull(kid)).toEqual([]);
+    await push(kid, [task('a', 'kid version', 999)]);
+    expect((await pull(owner)).map((c) => c.data.title)).toEqual(['owner secret']);
+    expect((await pull(kid)).map((c) => c.data.title)).toEqual(['kid version']);
+  });
+
+  it('keeps backups private', async () => {
+    await push(owner, [task('a', 'owner secret', 1)]);
+    const made = (await (await backups.POST(req('/api/backups', { body: { reason: 'manual' }, cookie: owner }))).json()) as {
+      backup: { id: number };
+    };
+    const kidList = (await (await backups.GET(req('/api/backups', { cookie: kid }))).json()) as { backups: unknown[] };
+    expect(kidList.backups).toEqual([]);
+    expect((await backups.GET(req(`/api/backups?id=${made.backup.id}`, { cookie: kid }))).status).toBe(404);
+    expect((await backups.GET(req(`/api/backups?id=${made.backup.id}`))).status).toBe(401);
+  });
+
+  it('"sign out everywhere" only signs out that person', async () => {
+    await logout.POST(req('/api/logout', { body: { everywhere: true }, cookie: kid }));
+    expect((await push(kid, [])).status).toBe(401);
+    expect((await push(owner, [])).status).toBe(200);
+  });
+});
+
+describe('backups', () => {
+  it('makes one daily backup, from before the day’s first change, and restores it', async () => {
+    await pushChanges(q, OWNER_ID, validateChanges([task('a', 'yesterday', 1)]));
+    setDb(q);
+    process.env.APP_PASSWORD = 'test-pass';
+    const res = await login.POST(
+      new Request('https://t.test/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-real-ip': '6.6.6.6' },
+        body: JSON.stringify({ password: 'test-pass' }),
+      }),
+    );
+    const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0];
+    const call = (path: string, body?: unknown) =>
+      new Request('https://t.test' + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    await sync.POST(call('/api/sync', { changes: [task('a', 'oops, overwritten', 2)], since: null }));
+    await sync.POST(call('/api/sync', { changes: [task('b', 'another', 3)], since: null }));
+    const { backups: list } = (await (await backups.GET(call('/api/backups'))).json()) as {
+      backups: { id: number; reason: string; counts: { tasks: number } }[];
+    };
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ reason: 'daily', counts: { tasks: 1 } });
+    const { data } = (await (await backups.GET(call(`/api/backups?id=${list[0].id}`))).json()) as {
+      data: { tasks: Record<string, { title: string }> };
+    };
+    expect(data.tasks.a.title).toBe('yesterday');
+  });
+
+  it('deletes backups after 30 days but keeps the newest few', async () => {
+    await pushChanges(q, OWNER_ID, validateChanges([task('a', 'x', 1)]));
+    const { createBackup } = await import('./backups.js');
+    for (let i = 0; i < 8; i++) await createBackup(q, OWNER_ID, 'manual');
+    await q(`update backups set created_at = now() - interval '40 days'`);
+    await createBackup(q, OWNER_ID, 'manual');
+    const [{ n }] = await q(`select count(*)::int as n from backups`);
+    expect(n).toBe(5);
   });
 });

@@ -1,4 +1,5 @@
 import { json, readSession, sameOrigin } from './_lib/auth.js';
+import { maybeDailyBackup } from './_lib/backups.js';
 import { ensureSchema, getDb } from './_lib/db.js';
 import { pullChanges, pushChanges, validateChanges } from './_lib/sync.js';
 
@@ -23,6 +24,13 @@ export async function POST(req: Request): Promise<Response> {
     return json({ error: (err as Error).message || 'Bad request' }, 400);
   }
 
+  // Before saving, so the day's backup shows things as they were before the day's first change.
+  try {
+    await maybeDailyBackup(q, session.uid);
+  } catch (err) {
+    // A failed backup must never stop syncing; the next sync tries again.
+    console.error('Daily backup failed', err);
+  }
   await pushChanges(q, session.uid, changes);
   if (body.since === null || body.since === undefined) {
     return json({ changes: [], cursor: null, hasMore: false }, 200, extra);

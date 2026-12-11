@@ -32,6 +32,8 @@ const SCHEMA = [
      password_hash text,
      created_at timestamptz not null default now()
    )`,
+  // Family accounts sign in by username (see users.ts).
+  `alter table users add column if not exists username text unique`,
   `create sequence if not exists item_rev`,
   `create table if not exists items (
      user_id text not null references users(id) on delete cascade,
@@ -54,6 +56,16 @@ const SCHEMA = [
      user_agent text
    )`,
   `create index if not exists sessions_user on sessions (user_id)`,
+  // Daily snapshots of each user's data, plus one before any import or restore (see backups.ts).
+  `create table if not exists backups (
+     id bigserial primary key,
+     user_id text not null references users(id) on delete cascade,
+     created_at timestamptz not null default now(),
+     reason text not null,
+     counts jsonb not null,
+     data text not null
+   )`,
+  `create index if not exists backups_user_time on backups (user_id, created_at)`,
   // Sign-in attempts per network address (and overall), to stop password guessing.
   `create table if not exists login_attempts (
      key text primary key,

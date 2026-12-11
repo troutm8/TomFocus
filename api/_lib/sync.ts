@@ -19,8 +19,12 @@ export interface RemoteChange extends Change {
 
 export const MAX_PUSH = 1000;
 export const PULL_LIMIT = 1000;
+/** Largest single record (a task with a very long note is still far below this). */
+export const MAX_RECORD_BYTES = 256 * 1024;
+/** Edits dated further ahead than this (a device with a wrong clock) are treated as made now. */
+export const MAX_CLOCK_AHEAD_MS = 5 * 60_000;
 
-export function validateChanges(input: unknown): Change[] {
+export function validateChanges(input: unknown, now = Date.now()): Change[] {
   if (!Array.isArray(input)) throw new Error('changes must be an array');
   if (input.length > MAX_PUSH) throw new Error(`at most ${MAX_PUSH} changes per request`);
   const seen = new Map<string, Change>();
@@ -30,13 +34,19 @@ export function validateChanges(input: unknown): Change[] {
     if (typeof c.id !== 'string' || !c.id || c.id.length > 200) throw new Error('bad id');
     if (typeof c.updatedAt !== 'number' || !Number.isFinite(c.updatedAt)) throw new Error('bad updatedAt');
     const deleted = !!c.deleted;
-    if (!deleted && (typeof c.data !== 'object' || c.data === null)) throw new Error('missing data');
+    if (!deleted && (typeof c.data !== 'object' || c.data === null || Array.isArray(c.data))) {
+      throw new Error('missing data');
+    }
+    if (!deleted && JSON.stringify(c.data).length > MAX_RECORD_BYTES) {
+      throw new Error(`A record is too large to sync (over ${MAX_RECORD_BYTES / 1024} KB). Shorten its note.`);
+    }
     const change: Change = {
       kind: c.kind as Kind,
       id: c.id,
       data: deleted ? null : (c.data as Record<string, unknown>),
       deleted,
-      updatedAt: Math.trunc(c.updatedAt),
+      // Otherwise a device whose clock runs ahead would win every conflict, even against newer edits.
+      updatedAt: Math.min(Math.trunc(c.updatedAt), now + MAX_CLOCK_AHEAD_MS),
     };
     // One row per record per statement: keep the newest if a client sends duplicates.
     const key = `${change.kind}:${change.id}`;

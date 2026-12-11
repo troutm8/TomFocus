@@ -428,3 +428,33 @@ export async function logout(everywhere = false): Promise<void> {
   setDataQuietly(emptyData());
   useSync.setState({ mode: 'login', lastSyncedAt: null, error: null });
 }
+
+// ---------------- Backups (kept on the server) ----------------
+
+export interface BackupInfo {
+  id: number;
+  createdAt: string;
+  reason: 'daily' | 'before-import' | 'before-restore' | 'manual';
+  counts: { tasks: number; projects: number; folders: number; tags: number };
+}
+
+/** True when this browser syncs with the server (so server backups are available). */
+export function syncsWithServer(): boolean {
+  const { mode } = useSync.getState();
+  return mode === 'synced' || mode === 'syncing' || mode === 'offline' || mode === 'error';
+}
+
+/** Sends any unsynced edits, then has the server save a backup of everything. */
+export async function backupNow(reason: BackupInfo['reason']): Promise<void> {
+  await syncNow();
+  if (Object.keys(meta.pending).length) throw new Error('Some changes haven’t synced yet');
+  await api('/api/backups', { reason });
+}
+
+export async function listServerBackups(): Promise<BackupInfo[]> {
+  return (await api<{ backups: BackupInfo[] }>('/api/backups')).backups;
+}
+
+export async function fetchServerBackup(id: number): Promise<unknown> {
+  return (await api<{ data: unknown }>(`/api/backups?id=${id}`)).data;
+}

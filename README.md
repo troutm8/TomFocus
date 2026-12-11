@@ -28,6 +28,9 @@ Each browser stays signed in while you use it, and is asked for the password aga
 
 - **Sessions:** the cookie holds a random token. The database keeps only a hash of it, so sessions can be ended from the server, and a database leak can't be used to sign in.
 - **Password guessing:** sign-in attempts are limited to 10 per 15 minutes per network address, and 100 per hour overall. Over the limit, even the right password is refused until the time is up. Devices already signed in are unaffected.
+- **Backups:** the server saves a snapshot of your data once a day (at the first sync), and just before any "Replace my data" import or restore. They're kept for 30 days and listed under **Import → Or restore a backup**. Restoring is undoable, since the current data is backed up first.
+- **Limits:** records over 256 KB are refused, and an edit dated in the future (a device with a wrong clock) counts as made now, so it can't override newer edits.
+- **Family accounts (groundwork):** accounts in the `users` table sign in with a username and their own password, stored as a salted scrypt hash. Each person's data, backups and sessions are separate (tested in `api/_lib/server.test.ts`). There's no screen to add people yet.
 - **Headers:** `vercel.json` adds a strict Content Security Policy (only TomFocus's own scripts and styles run), blocks other sites from showing TomFocus in a frame, and forces HTTPS.
 
 To run the full app with the API locally, use the Vercel CLI (`npx vercel dev`) with the same variables in `.env.local`.
@@ -104,6 +107,16 @@ Press **?** in the app for the full list. The essentials:
 | Space / F (row selected) | Complete / flag |
 
 **Moving things:** drag a row by the ⋮⋮ handle that appears on hover (or press and hold on a touchscreen). Drop on the top or bottom edge of a row to put it above or below, on the middle to make it a subtask, or on a project in the sidebar or a project heading to move it there. Esc cancels.
+
+## Tests
+
+```bash
+npm run check
+```
+
+That runs everything: type checks, unit and server tests (`npm test`, with an in-memory Postgres), the build, and the browser tests (`npm run e2e`: desktop and iPhone-sized Chromium against the full app). GitHub runs the same checks on every push (`.github/workflows/checks.yml`); a red ✗ next to a commit means something failed.
+
+`npm run build && npm run serve:local` runs the whole app with sync on http://localhost:4174 (password `secret`), using an in-memory database that's empty each time it starts.
 
 ## Code layout
 

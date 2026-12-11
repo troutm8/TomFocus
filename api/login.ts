@@ -8,10 +8,12 @@ import {
   sameOrigin,
 } from './_lib/auth.js';
 import { OWNER_ID, ensureOwner, ensureSchema, getDb } from './_lib/db.js';
+import { checkUserPassword } from './_lib/users.js';
 
 export async function POST(req: Request): Promise<Response> {
   if (!sameOrigin(req)) return json({ error: 'Bad origin' }, 403);
-  let body: { password?: unknown };
+  /** name is optional: without it, the password is checked against APP_PASSWORD (the owner). */
+  let body: { name?: unknown; password?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -31,13 +33,22 @@ export async function POST(req: Request): Promise<Response> {
     );
   }
 
-  if (!checkPassword(body.password)) {
+  let userId: string | null = null;
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (name) {
+    if (typeof body.password === 'string' && body.password.length <= 200) {
+      userId = await checkUserPassword(q, name, body.password);
+    }
+  } else if (checkPassword(body.password)) {
+    await ensureOwner(q);
+    userId = OWNER_ID;
+  }
+  if (!userId) {
     // Slow down password guessing.
     await new Promise((r) => setTimeout(r, 800));
-    return json({ error: 'Wrong password' }, 401);
+    return json({ error: name ? 'Wrong name or password' : 'Wrong password' }, 401);
   }
-  await ensureOwner(q);
   await clearLoginAttempts(q, ip);
-  const cookie = await createSession(q, OWNER_ID, req);
-  return json({ ok: true, user: { id: OWNER_ID } }, 200, { 'set-cookie': cookie });
+  const cookie = await createSession(q, userId, req);
+  return json({ ok: true, user: { id: userId } }, 200, { 'set-cookie': cookie });
 }
