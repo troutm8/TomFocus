@@ -8,8 +8,11 @@ import { pullChanges, pushChanges, validateChanges } from './_lib/sync.js';
  */
 export async function POST(req: Request): Promise<Response> {
   if (!sameOrigin(req)) return json({ error: 'Bad origin' }, 403);
-  const session = readSession(req);
+  const q = getDb();
+  await ensureSchema(q);
+  const session = await readSession(q, req);
   if (!session) return json({ error: 'Not signed in' }, 401);
+  const extra: Record<string, string> = session.renewedCookie ? { 'set-cookie': session.renewedCookie } : {};
 
   let body: { changes?: unknown; since?: unknown };
   let changes;
@@ -20,11 +23,11 @@ export async function POST(req: Request): Promise<Response> {
     return json({ error: (err as Error).message || 'Bad request' }, 400);
   }
 
-  const q = getDb();
-  await ensureSchema(q);
   await pushChanges(q, session.uid, changes);
-  if (body.since === null || body.since === undefined) return json({ changes: [], cursor: null, hasMore: false });
+  if (body.since === null || body.since === undefined) {
+    return json({ changes: [], cursor: null, hasMore: false }, 200, extra);
+  }
   const since = Number(body.since);
   if (!Number.isFinite(since) || since < 0) return json({ error: 'Bad cursor' }, 400);
-  return json(await pullChanges(q, session.uid, since));
+  return json(await pullChanges(q, session.uid, since), 200, extra);
 }

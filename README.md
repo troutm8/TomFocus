@@ -22,7 +22,13 @@ How it works: the app saves every change in the browser first, so it's instant a
 3. **Set your password.** Add `APP_PASSWORD` in the same place.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the functions pick up the variables. Then open the site and sign in.
 
-Each browser stays signed in for 90 days. Signing out (the icon next to "Synced") removes the data from that browser; it stays on the server. Signing in on a new browser downloads everything from the server.
+Each browser stays signed in while you use it, and is asked for the password again after 30 days unused. The icon next to "Synced" offers **Sign out of this device** (removes the data from that browser; it stays on the server) and **Sign out everywhere** (ends every session on every device, for a lost phone or after changing the password). Signing in on a new browser downloads everything from the server.
+
+### Security
+
+- **Sessions:** the cookie holds a random token. The database keeps only a hash of it, so sessions can be ended from the server, and a database leak can't be used to sign in.
+- **Password guessing:** sign-in attempts are limited to 10 per 15 minutes per network address, and 100 per hour overall. Over the limit, even the right password is refused until the time is up. Devices already signed in are unaffected.
+- **Headers:** `vercel.json` adds a strict Content Security Policy (only TomFocus's own scripts and styles run), blocks other sites from showing TomFocus in a frame, and forces HTTPS.
 
 To run the full app with the API locally, use the Vercel CLI (`npx vercel dev`) with the same variables in `.env.local`.
 
@@ -31,8 +37,8 @@ To run the full app with the API locally, use the Vercel CLI (`npx vercel dev`) 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/session` | Is sync configured, and is this browser signed in? |
-| `POST /api/login` | `{ password }`, sets a signed, HttpOnly session cookie |
-| `POST /api/logout` | Clears the cookie |
+| `POST /api/login` | `{ password }`, starts a session (HttpOnly cookie); rate limited |
+| `POST /api/logout` | `{ everywhere? }`, ends this session, or all of them |
 | `POST /api/sync` | `{ changes, since }`: saves changes, returns records changed after the `since` cursor |
 
 The database has a `users` table, and every record belongs to a user. For now there's one user (`owner`), signed in with `APP_PASSWORD`. Adding family members later means adding accounts with their own passwords; existing data doesn't need to change.

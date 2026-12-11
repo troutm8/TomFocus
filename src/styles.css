@@ -1487,6 +1487,33 @@ a.btn {
   cursor: default;
 }
 
+.signout {
+  position: relative;
+}
+
+.signout-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.sidebar-footer .signout-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+  padding: 8px 10px;
+  color: var(--text);
+}
+
 .sync-error .sync-main,
 .sync-unconfigured .sync-main {
   color: var(--danger);

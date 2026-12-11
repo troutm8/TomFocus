@@ -44,6 +44,22 @@ const SCHEMA = [
      primary key (user_id, kind, id)
    )`,
   `create index if not exists items_user_rev on items (user_id, rev)`,
+  // Signed-in browsers. The id is a hash of the token in the cookie, so a database leak can't be used to sign in.
+  `create table if not exists sessions (
+     id text primary key,
+     user_id text not null references users(id) on delete cascade,
+     created_at timestamptz not null default now(),
+     last_used_at timestamptz not null default now(),
+     expires_at timestamptz not null,
+     user_agent text
+   )`,
+  `create index if not exists sessions_user on sessions (user_id)`,
+  // Sign-in attempts per network address (and overall), to stop password guessing.
+  `create table if not exists login_attempts (
+     key text primary key,
+     attempts integer not null,
+     window_start timestamptz not null
+   )`,
 ];
 
 const ready = new WeakMap<Query, Promise<void>>();

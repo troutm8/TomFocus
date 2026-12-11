@@ -1,5 +1,5 @@
 import { Cloud, CloudOff, HardDrive, LogOut, RefreshCw, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { login, logout, syncNow, useSync } from '../sync';
 
 function Logo() {
@@ -59,7 +59,7 @@ export function LoginScreen() {
         <button className="btn primary" type="submit" disabled={busy || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        <div className="hint">You'll stay signed in on this browser for 90 days.</div>
+        <div className="hint">You'll stay signed in while you use TomFocus here. After 30 days unused, it asks again.</div>
       </form>
     </div>
   );
@@ -111,10 +111,61 @@ export function SyncStatus() {
       <button className="sync-main" title={title} onClick={() => canSync && void syncNow()} disabled={!canSync}>
         {icon} {label}
       </button>
-      {canSync && (
-        <button className="sync-logout" title="Sign out" aria-label="Sign out" onClick={() => void logout()}>
-          <LogOut size={14} />
-        </button>
+      {canSync && <SignOutMenu />}
+    </div>
+  );
+}
+
+function SignOutMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+  const choose = (everywhere: boolean) => {
+    setOpen(false);
+    if (
+      everywhere &&
+      !confirm('Sign out of TomFocus on every computer and phone, including this one? Use this if a device is lost.')
+    ) {
+      return;
+    }
+    void logout(everywhere);
+  };
+  return (
+    <div className="signout" ref={ref}>
+      <button
+        className="sync-logout"
+        title="Sign out"
+        aria-label="Sign out"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <LogOut size={14} />
+      </button>
+      {open && (
+        <div className="signout-menu" role="menu">
+          <button role="menuitem" onClick={() => choose(false)}>
+            Sign out of this device
+          </button>
+          <button role="menuitem" onClick={() => choose(true)}>
+            Sign out everywhere
+          </button>
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearSessionCookie, makeSessionCookie, readSession } from './auth.js';
-import { OWNER_ID, ensureOwner, ensureSchema, type Query } from './db.js';
+import * as login from '../login.js';
+import * as logout from '../logout.js';
+import * as session from '../session.js';
+import * as sync from '../sync.js';
+import { LOGIN_LIMITS, SESSION_DAYS, countLoginAttempt } from './auth.js';
+import { OWNER_ID, ensureOwner, ensureSchema, setDb, type Query } from './db.js';
 import { pullChanges, pushChanges, validateChanges } from './sync.js';
 
 let q: Query;
@@ -75,15 +79,111 @@ describe('sync storage', () => {
   });
 });
 
-describe('sessions', () => {
-  it('round-trips a signed cookie and rejects tampering', () => {
+describe('sign-in and sessions', () => {
+  const BASE = 'https://tomfocus.test';
+  const call = (
+    handler: (r: Request) => Response | Promise<Response>,
+    path: string,
+    opts: { body?: unknown; cookie?: string; ip?: string } = {},
+  ) =>
+    handler(
+      new Request(BASE + path, {
+        method: opts.body === undefined ? 'GET' : 'POST',
+        headers: {
+          ...(opts.cookie ? { cookie: opts.cookie } : {}),
+          'x-real-ip': opts.ip ?? '1.1.1.1',
+          'content-type': 'application/json',
+        },
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      }),
+    );
+  const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];
+  const signIn = async (ip?: string) => {
+    const res = await call(login.POST, '/api/login', { body: { password: 'test-pass' }, ip });
+    expect(res.status).toBe(200);
+    return cookieOf(res);
+  };
+  const isSignedIn = async (cookie: string) =>
+    ((await (await call(session.GET, '/api/session', { cookie })).json()) as { authenticated: boolean }).authenticated;
+
+  beforeEach(() => {
     process.env.APP_PASSWORD = 'test-pass';
-    const cookie = makeSessionCookie('owner', true).split(';')[0];
-    const req = (c: string) => new Request('https://x.test/api/session', { headers: { cookie: c } });
-    expect(readSession(req(cookie))?.uid).toBe('owner');
-    expect(readSession(req(cookie.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A'))))).toBeNull();
-    expect(readSession(req(clearSessionCookie().split(';')[0]))).toBeNull();
-    process.env.APP_PASSWORD = 'changed';
-    expect(readSession(req(cookie))).toBeNull();
+    process.env.DATABASE_URL = 'pglite://test';
+    setDb(q);
+  });
+
+  it('signs in with the password and keeps only a hash of the token', async () => {
+    const res = await call(login.POST, '/api/login', { body: { password: 'nope' } });
+    expect(res.status).toBe(401);
+    const cookie = await signIn();
+    expect(cookie).toMatch(/^tf_session=[A-Za-z0-9_-]{43}$/);
+    expect(await isSignedIn(cookie)).toBe(true);
+    const [row] = await q(`select id from sessions`);
+    expect(row.id).not.toContain(cookie.split('=')[1]);
+  });
+
+  it('rejects made-up, altered and old-style cookies', async () => {
+    const cookie = await signIn();
+    const altered = cookie.replace(/.$/, (ch) => (ch === 'A' ? 'B' : 'A'));
+    expect(await isSignedIn(altered)).toBe(false);
+    expect(await isSignedIn('tf_session=eyJ1aWQiOiJvd25lciJ9.c2ln')).toBe(false);
+    const res = await call(sync.POST, '/api/sync', { body: { changes: [], since: 0 }, cookie: altered });
+    expect(res.status).toBe(401);
+  });
+
+  it('signing out ends that session on the server', async () => {
+    const cookie = await signIn();
+    const other = await signIn();
+    await call(logout.POST, '/api/logout', { body: {}, cookie });
+    expect(await isSignedIn(cookie)).toBe(false);
+    expect(await isSignedIn(other)).toBe(true);
+  });
+
+  it('"sign out everywhere" ends every session', async () => {
+    const a = await signIn();
+    const b = await signIn('2.2.2.2');
+    await call(logout.POST, '/api/logout', { body: { everywhere: true }, cookie: a });
+    expect(await isSignedIn(a)).toBe(false);
+    expect(await isSignedIn(b)).toBe(false);
+  });
+
+  it('expired sessions stop working, and active ones are extended', async () => {
+    const cookie = await signIn();
+    await q(`update sessions set expires_at = now() + interval '10 days'`);
+    const res = await call(session.GET, '/api/session', { cookie });
+    expect(res.headers.get('set-cookie')).toContain(`Max-Age=${SESSION_DAYS * 86400}`);
+    const [row] = await q(`select (expires_at > now() + interval '29 days') as extended from sessions`);
+    expect(row.extended).toBe(true);
+    // A session used recently isn't rewritten on every request.
+    expect((await call(session.GET, '/api/session', { cookie })).headers.get('set-cookie')).toBeNull();
+    await q(`update sessions set expires_at = now() - interval '1 minute'`);
+    expect(await isSignedIn(cookie)).toBe(false);
+  });
+
+  it('locks out an address after too many attempts, even with the right password', async () => {
+    const ipMax = LOGIN_LIMITS[0].max;
+    for (let i = 0; i < ipMax; i++) expect(await countLoginAttempt(q, '9.9.9.9')).toBeNull();
+    const res = await call(login.POST, '/api/login', { body: { password: 'test-pass' }, ip: '9.9.9.9' });
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(((await res.json()) as { error: string }).error).toMatch(/Too many/);
+    // Other addresses are unaffected.
+    await signIn('8.8.8.8');
+    // The window passes.
+    await q(`update login_attempts set window_start = now() - interval '16 minutes'`);
+    await signIn('9.9.9.9');
+  });
+
+  it('limits attempts across all addresses', async () => {
+    const allMax = LOGIN_LIMITS[1].max;
+    for (let i = 0; i < allMax; i++) await countLoginAttempt(q, `10.0.${Math.floor(i / 5)}.${i % 5}`);
+    const res = await call(login.POST, '/api/login', { body: { password: 'test-pass' }, ip: '7.7.7.7' });
+    expect(res.status).toBe(429);
+  });
+
+  it('a successful sign-in clears that address’s count', async () => {
+    for (let i = 0; i < 5; i++) await countLoginAttempt(q, '1.1.1.1');
+    await signIn('1.1.1.1');
+    expect(await q(`select * from login_attempts where key = 'ip:1.1.1.1'`)).toEqual([]);
   });
 });

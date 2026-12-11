@@ -293,7 +293,7 @@ export function syncNow(): Promise<void> {
       useSync.setState({ initialLoading: false });
       if (err instanceof AuthError) {
         stop();
-        useSync.setState({ mode: 'login' });
+        signedOutByServer();
       } else if (err instanceof TypeError || !navigator.onLine) {
         useSync.setState({ mode: 'offline', error: null });
       } else {
@@ -366,10 +366,23 @@ export async function initSync(): Promise<void> {
     return;
   }
   if (!s.authenticated) {
-    useSync.setState({ mode: 'login' });
+    signedOutByServer();
     return;
   }
   start();
+}
+
+/**
+ * The session ended elsewhere (expired, or "sign out everywhere"). Remove this browser's copy of
+ * the data, unless it holds edits that haven't synced yet: those are kept, and sent once you sign in.
+ */
+function signedOutByServer() {
+  if (Object.keys(meta.pending).length === 0 && meta.cursor !== null) {
+    meta = { cursor: null, pending: {} };
+    saveMeta();
+    setDataQuietly(emptyData());
+  }
+  useSync.setState({ mode: 'login', lastSyncedAt: null });
 }
 
 export async function login(password: string): Promise<void> {
@@ -379,20 +392,36 @@ export async function login(password: string): Promise<void> {
     if (err instanceof AuthError) throw new Error('Wrong password');
     throw err;
   }
-  // A fresh sign-in always starts from what the server has.
-  meta = { cursor: null, pending: {} };
-  saveMeta();
+  // With a cursor, this browser is picking up where it left off (its session had ended): unsynced
+  // edits are sent first. Otherwise it starts from what the server has.
+  if (meta.cursor === null) {
+    meta = { cursor: null, pending: {} };
+    saveMeta();
+  }
   start();
 }
 
-export async function logout(): Promise<void> {
+/** Signs out this browser, or (everywhere) every browser and phone signed in to this account. */
+export async function logout(everywhere = false): Promise<void> {
   const pending = Object.keys(meta.pending).length;
   if (pending && !confirm(`${pending} change(s) haven't synced yet and will be lost. Sign out anyway?`)) return;
   stop();
-  try {
-    await api('/api/logout', {});
-  } catch {
-    // Signing out locally is what matters.
+  if (everywhere) {
+    try {
+      await api('/api/logout', { everywhere: true });
+    } catch (err) {
+      if (!(err instanceof AuthError)) {
+        alert(`Couldn't reach the server to sign out other devices: ${(err as Error).message}`);
+        start();
+        return;
+      }
+    }
+  } else {
+    try {
+      await api('/api/logout', {});
+    } catch {
+      // Signing out locally is what matters.
+    }
   }
   meta = { cursor: null, pending: {} };
   saveMeta();
